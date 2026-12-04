@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -20,18 +19,50 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
   String _section = 'applications';
   String _applicationFilter = 'pending';
+  String _applicationSearch = '';
+  int _applicationPage = 0;
+  final _applicationSearchController = TextEditingController();
   String _correctionFilter = 'pending';
+  String _correctionSearch = '';
+  int _correctionPage = 0;
+  static const int _pageSize = 10;
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _applicationSearchController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
 
   final Set<String> _processing = {};
 
-  late final Stream<List<Map<String, dynamic>>> _locationsStream =
-      supabase
-          .from('locations')
-          .stream(primaryKey: ['id'])
-          .order('created_at', ascending: false);
+  Stream<List<Map<String, dynamic>>> _newLocationsStream() => supabase
+      .from('locations')
+      .stream(primaryKey: ['id'])
+      .order('created_at', ascending: false);
+
+  late Stream<List<Map<String, dynamic>>> _locationsStream =
+      _newLocationsStream();
+
+  void _refreshApplications() {
+    setState(() {
+      _locationsStream = _newLocationsStream();
+      _applicationPage = 0;
+    });
+  }
+
+  void _selectApplicationFilter(String status) {
+    setState(() {
+      _applicationFilter = status;
+      _applicationPage = 0;
+      _applicationSearch = '';
+      _applicationSearchController.clear();
+    });
+  }
 
   late Future<List<Map<String, dynamic>>> _correctionsFuture =
-    _loadCorrections();
+      _loadCorrections();
 
   Future<List<Map<String, dynamic>>> _loadCorrections() async {
     final requests = await supabase
@@ -60,8 +91,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
     final locationsById = {
       for (final location in locations)
-        location['id'].toString():
-            Map<String, dynamic>.from(location),
+        location['id'].toString(): Map<String, dynamic>.from(location),
     };
 
     return requests.map((request) {
@@ -83,6 +113,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
   void _selectCorrectionFilter(String status) {
     setState(() {
       _correctionFilter = status;
+      _correctionPage = 0;
+      _correctionSearch = '';
+      _searchController.clear();
     });
   }
 
@@ -128,10 +161,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     final color = _statusColor(status);
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
@@ -147,10 +177,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     );
   }
 
-  Widget _sectionHeading(
-    String title,
-    String subtitle,
-  ) {
+  Widget _sectionHeading(String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -163,13 +190,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
           ),
         ),
         const SizedBox(height: 7),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            fontSize: 12,
-            color: muted,
-          ),
-        ),
+        Text(subtitle, style: const TextStyle(fontSize: 12, color: muted)),
       ],
     );
   }
@@ -190,23 +211,15 @@ class _LocationsScreenState extends State<LocationsScreen> {
         style: OutlinedButton.styleFrom(
           backgroundColor: isSelected ? peach : Colors.white,
           foregroundColor: isSelected ? orange : muted,
-          side: BorderSide(
-            color: isSelected ? orange : borderColor,
-          ),
+          side: BorderSide(color: isSelected ? orange : borderColor),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: 17,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
         ),
         child: Text(
           '$label ($count)',
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -219,11 +232,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
         return FutureBuilder<List<Map<String, dynamic>>>(
           future: _correctionsFuture,
           builder: (context, correctionSnapshot) {
-            final applicationCount =
-                locationSnapshot.data?.length ?? 0;
+            final applicationCount = locationSnapshot.data?.length ?? 0;
 
-            final correctionCount =
-                correctionSnapshot.data?.length ?? 0;
+            final correctionCount = correctionSnapshot.data?.length ?? 0;
 
             return Wrap(
               spacing: 8,
@@ -233,18 +244,14 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   value: 'applications',
                   selected: _section,
                   count: applicationCount,
-                  onTap: () => setState(
-                    () => _section = 'applications',
-                  ),
+                  onTap: () => setState(() => _section = 'applications'),
                 ),
                 _filterButton(
                   label: 'Location Corrections',
                   value: 'corrections',
                   selected: _section,
                   count: correctionCount,
-                  onTap: () => setState(
-                    () => _section = 'corrections',
-                  ),
+                  onTap: () => setState(() => _section = 'corrections'),
                 ),
               ],
             );
@@ -254,16 +261,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
     );
   }
 
-  Future<bool> _confirmLocationReview(
-    String name,
-    bool approve,
-  ) async {
+  Future<bool> _confirmLocationReview(String name, bool approve) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          approve ? 'Approve Location' : 'Reject Location',
-        ),
+        title: Text(approve ? 'Approve Location' : 'Reject Location'),
         content: Text(
           approve
               ? 'Approve "$name" and make it active?'
@@ -271,13 +273,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: orange,
               foregroundColor: Colors.white,
@@ -309,10 +309,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     try {
       await supabase.rpc(
         'review_location',
-        params: {
-          'p_location_id': id,
-          'p_approve': approve,
-        },
+        params: {'p_location_id': id, 'p_approve': approve},
       );
 
       if (!mounted) return;
@@ -320,9 +317,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            approve
-                ? '$name approved successfully.'
-                : '$name rejected.',
+            approve ? '$name approved successfully.' : '$name rejected.',
           ),
         ),
       );
@@ -334,12 +329,12 @@ class _LocationsScreenState extends State<LocationsScreen> {
       final message = error.toString().contains('already_reviewed')
           ? 'This application has already been reviewed.'
           : error.toString().contains('not_allowed')
-              ? 'Only CAVD administrators can review locations.'
-              : 'Location review failed. Please try again.';
+          ? 'Only CAVD administrators can review locations.'
+          : 'Location review failed. Please try again.';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() => _processing.remove(id));
@@ -365,16 +360,14 @@ class _LocationsScreenState extends State<LocationsScreen> {
                 maxLength: 500,
                 decoration: InputDecoration(
                   labelText: 'Rejection reason',
-                  hintText:
-                      'Explain why this correction is being rejected.',
+                  hintText: 'Explain why this correction is being rejected.',
                   errorText: errorText,
                   alignLabelWithHint: true,
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () =>
-                      Navigator.pop(dialogContext),
+                  onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -432,13 +425,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, false),
+                onPressed: () => Navigator.pop(dialogContext, false),
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, true),
+                onPressed: () => Navigator.pop(dialogContext, true),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: orange,
                   foregroundColor: Colors.white,
@@ -502,9 +493,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     }
   }
 
-  Widget _applicationCard(
-    Map<String, dynamic> location,
-  ) {
+  Widget _applicationCard(Map<String, dynamic> location) {
     final status = location['status']?.toString() ?? 'pending';
     final name = location['name']?.toString() ?? 'Unnamed location';
     final isFarm = location['type'] == 'farm';
@@ -551,10 +540,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                     const SizedBox(height: 4),
                     Text(
                       isFarm ? 'Farm' : 'Selling Outlet',
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 11,
-                      ),
+                      style: const TextStyle(color: muted, fontSize: 11),
                     ),
                   ],
                 ),
@@ -573,16 +559,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
           if (status == 'pending') ...[
             const Divider(height: 25),
             if (busy)
-              const Center(
-                child: CircularProgressIndicator(color: orange),
-              )
+              const Center(child: CircularProgressIndicator(color: orange))
             else
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          _reviewLocation(location, false),
+                      onPressed: () => _reviewLocation(location, false),
                       icon: const Icon(Icons.close),
                       label: const Text('Reject'),
                       style: OutlinedButton.styleFrom(
@@ -593,8 +576,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () =>
-                          _reviewLocation(location, true),
+                      onPressed: () => _reviewLocation(location, true),
                       icon: const Icon(Icons.check),
                       label: const Text('Approve'),
                       style: ElevatedButton.styleFrom(
@@ -621,10 +603,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
             width: 145,
             child: Text(
               label,
-              style: const TextStyle(
-                color: muted,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: muted, fontSize: 12),
             ),
           ),
           Expanded(
@@ -642,6 +621,183 @@ class _LocationsScreenState extends State<LocationsScreen> {
     );
   }
 
+  Future<void> _showApplicationDetails(Map<String, dynamic> location) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Location Application Details'),
+        content: SizedBox(
+          width: 650,
+          child: SingleChildScrollView(child: _applicationCard(location)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _applicationHistory(List<Map<String, dynamic>> locations) {
+    final query = _applicationSearch.trim().toLowerCase();
+    final matches = locations
+        .where(
+          (item) => ['name', 'barangay'].any(
+            (key) =>
+                (item[key]?.toString() ?? '').toLowerCase().contains(query),
+          ),
+        )
+        .toList();
+    final pageCount = (matches.length / _pageSize).ceil();
+    final page = pageCount == 0
+        ? 0
+        : _applicationPage.clamp(0, pageCount - 1).toInt();
+    final start = page * _pageSize;
+    final visible = matches.skip(start).take(_pageSize).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                controller: _applicationSearchController,
+                onChanged: (value) => setState(() {
+                  _applicationSearch = value;
+                  _applicationPage = 0;
+                }),
+                decoration: InputDecoration(
+                  hintText: 'Search location or barangay...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() {
+                      _applicationSearchController.clear();
+                      _applicationSearch = '';
+                      _applicationPage = 0;
+                    }),
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _refreshApplications,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (matches.isEmpty)
+          _emptyState('No matching location applications.')
+        else ...[
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: borderColor),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    columnSpacing: 22,
+                    columns: const [
+                      DataColumn(label: Text('Location')),
+                      DataColumn(label: Text('Type')),
+                      DataColumn(label: Text('Barangay')),
+                      DataColumn(label: Text('Status')),
+                      DataColumn(label: Text('Action')),
+                    ],
+                    rows: visible
+                        .map(
+                          (item) => DataRow(
+                            cells: [
+                              DataCell(
+                                SizedBox(
+                                  width: 180,
+                                  child: Text(
+                                    _display(item['name']),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  item['type'] == 'farm'
+                                      ? 'Farm'
+                                      : 'Selling Outlet',
+                                ),
+                              ),
+                              DataCell(Text(_display(item['barangay']))),
+                              DataCell(
+                                _statusChip(item['status']?.toString() ?? ''),
+                              ),
+                              DataCell(
+                                TextButton(
+                                  onPressed: () =>
+                                      _showApplicationDetails(item),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: orange,
+                                  ),
+                                  child: const Text('View Details'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Showing ${start + 1}-${start + visible.length} of ${matches.length}',
+                style: const TextStyle(color: muted),
+              ),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: page > 0
+                    ? () => setState(() => _applicationPage = page - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text('${page + 1} / $pageCount'),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: page + 1 < pageCount
+                    ? () => setState(() => _applicationPage = page + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildApplications() {
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: _locationsStream,
@@ -651,13 +807,12 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
           return _errorState(
             'Unable to load location applications.',
+            onRetry: _refreshApplications,
           );
         }
 
         if (!snapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: orange),
-          );
+          return const Center(child: CircularProgressIndicator(color: orange));
         }
 
         final allLocations = snapshot.data!;
@@ -688,27 +843,21 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   value: 'pending',
                   selected: _applicationFilter,
                   count: pending,
-                  onTap: () => setState(
-                    () => _applicationFilter = 'pending',
-                  ),
+                  onTap: () => _selectApplicationFilter('pending'),
                 ),
                 _filterButton(
                   label: 'Approved',
                   value: 'approved',
                   selected: _applicationFilter,
                   count: approved,
-                  onTap: () => setState(
-                    () => _applicationFilter = 'approved',
-                  ),
+                  onTap: () => _selectApplicationFilter('approved'),
                 ),
                 _filterButton(
                   label: 'Rejected',
                   value: 'rejected',
                   selected: _applicationFilter,
                   count: rejected,
-                  onTap: () => setState(
-                    () => _applicationFilter = 'rejected',
-                  ),
+                  onTap: () => _selectApplicationFilter('rejected'),
                 ),
               ],
             ),
@@ -722,8 +871,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            if (locations.isEmpty)
-              _emptyState('No $_applicationFilter locations found.')
+            if (_applicationFilter != 'pending')
+              _applicationHistory(locations)
+            else if (locations.isEmpty)
+              _emptyState('No pending locations found.')
             else
               ...locations.map(_applicationCard),
           ],
@@ -732,11 +883,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     );
   }
 
-  Widget _comparisonRow(
-    String label,
-    dynamic current,
-    dynamic proposed,
-  ) {
+  Widget _comparisonRow(String label, dynamic current, dynamic proposed) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
@@ -756,10 +903,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
           Expanded(
             child: Text(
               _display(current),
-              style: const TextStyle(
-                fontSize: 11,
-                color: darkBrown,
-              ),
+              style: const TextStyle(fontSize: 11, color: darkBrown),
             ),
           ),
           const SizedBox(width: 12),
@@ -778,11 +922,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
     );
   }
 
-  Widget _correctionCard(
-    Map<String, dynamic> correction,
-  ) {
-    final location =
-        correction['_current_location'] as Map<String, dynamic>?;
+  Widget _correctionCard(Map<String, dynamic> correction) {
+    final location = correction['_current_location'] as Map<String, dynamic>?;
 
     final status = correction['status']?.toString() ?? 'pending';
     final busy = _processing.contains(correction['id'].toString());
@@ -824,10 +965,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
           const SizedBox(height: 9),
           Text(
             'Submitted: ${_formatDate(correction['created_at'])}',
-            style: const TextStyle(
-              fontSize: 11,
-              color: muted,
-            ),
+            style: const TextStyle(fontSize: 11, color: muted),
           ),
           const Divider(height: 28),
           if (status == 'pending') ...[
@@ -920,10 +1058,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
             _infoRow('Longitude', correction['longitude']),
             _infoRow('Reviewed', _formatDate(correction['reviewed_at'])),
             if (status == 'rejected')
-              _infoRow(
-                'Rejection Reason',
-                correction['rejection_reason'],
-              ),
+              _infoRow('Rejection Reason', correction['rejection_reason']),
           ],
           if (status == 'pending') ...[
             const Divider(height: 28),
@@ -931,22 +1066,16 @@ class _LocationsScreenState extends State<LocationsScreen> {
               const Text(
                 'The current location could not be loaded. '
                 'This correction cannot be reviewed.',
-                style: TextStyle(
-                  color: Color(0xFFC34D4D),
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: Color(0xFFC34D4D), fontSize: 12),
               )
             else if (busy)
-              const Center(
-                child: CircularProgressIndicator(color: orange),
-              )
+              const Center(child: CircularProgressIndicator(color: orange))
             else
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          _reviewCorrection(correction, false),
+                      onPressed: () => _reviewCorrection(correction, false),
                       icon: const Icon(Icons.close),
                       label: const Text('Reject Correction'),
                       style: OutlinedButton.styleFrom(
@@ -957,8 +1086,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () =>
-                          _reviewCorrection(correction, true),
+                      onPressed: () => _reviewCorrection(correction, true),
                       icon: const Icon(Icons.check),
                       label: const Text('Approve Correction'),
                       style: ElevatedButton.styleFrom(
@@ -972,6 +1100,178 @@ class _LocationsScreenState extends State<LocationsScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  String _correctionName(Map<String, dynamic> correction) {
+    final location = correction['_current_location'] as Map<String, dynamic>?;
+    return location == null
+        ? 'Location unavailable'
+        : _display(location['name']);
+  }
+
+  Future<void> _showCorrectionDetails(Map<String, dynamic> correction) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Location Correction Details'),
+        content: SizedBox(
+          width: 650,
+          child: SingleChildScrollView(child: _correctionCard(correction)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _correctionHistory(List<Map<String, dynamic>> corrections) {
+    final query = _correctionSearch.trim().toLowerCase();
+    final matches = corrections
+        .where((item) => _correctionName(item).toLowerCase().contains(query))
+        .toList();
+    final pageCount = (matches.length / _pageSize).ceil();
+    final page = pageCount == 0
+        ? 0
+        : _correctionPage.clamp(0, pageCount - 1).toInt();
+    final start = page * _pageSize;
+    final visible = matches.skip(start).take(_pageSize).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() {
+                  _correctionSearch = value;
+                  _correctionPage = 0;
+                }),
+                decoration: InputDecoration(
+                  hintText: 'Search location name...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() {
+                      _searchController.clear();
+                      _correctionSearch = '';
+                      _correctionPage = 0;
+                    }),
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _refreshCorrections,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (matches.isEmpty)
+          _emptyState('No matching location corrections.')
+        else ...[
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: borderColor),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    columnSpacing: 22,
+                    columns: const [
+                      DataColumn(label: Text('Location')),
+                      DataColumn(label: Text('Submitted')),
+                      DataColumn(label: Text('Reviewed')),
+                      DataColumn(label: Text('Status')),
+                      DataColumn(label: Text('Action')),
+                    ],
+                    rows: visible
+                        .map(
+                          (item) => DataRow(
+                            cells: [
+                              DataCell(
+                                SizedBox(
+                                  width: 180,
+                                  child: Text(
+                                    _correctionName(item),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              DataCell(Text(_formatDate(item['created_at']))),
+                              DataCell(Text(_formatDate(item['reviewed_at']))),
+                              DataCell(
+                                _statusChip(item['status']?.toString() ?? ''),
+                              ),
+                              DataCell(
+                                TextButton(
+                                  onPressed: () => _showCorrectionDetails(item),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: orange,
+                                  ),
+                                  child: const Text('View Details'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Showing ${start + 1}-${start + visible.length} of ${matches.length}',
+                style: const TextStyle(color: muted),
+              ),
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: page > 0
+                    ? () => setState(() => _correctionPage = page - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text('${page + 1} / $pageCount'),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: page + 1 < pageCount
+                    ? () => setState(() => _correctionPage = page + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -989,16 +1289,14 @@ class _LocationsScreenState extends State<LocationsScreen> {
         }
 
         if (!snapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: orange),
-          );
+          return const Center(child: CircularProgressIndicator(color: orange));
         }
 
         final allCorrections = snapshot.data!;
 
         final pending = allCorrections
-        .where((item) => item['status'] == 'pending')
-        .length;
+            .where((item) => item['status'] == 'pending')
+            .length;
 
         final approved = allCorrections
             .where((item) => item['status'] == 'approved')
@@ -1050,10 +1348,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            if (corrections.isEmpty)
-              _emptyState(
-                'No $_correctionFilter location corrections.',
-              )
+            if (_correctionFilter != 'pending')
+              _correctionHistory(corrections)
+            else if (corrections.isEmpty)
+              _emptyState('No pending location corrections.')
             else
               ...corrections.map(_correctionCard),
           ],
@@ -1073,48 +1371,31 @@ class _LocationsScreenState extends State<LocationsScreen> {
       ),
       child: Column(
         children: [
-          const Icon(
-            Icons.location_on_outlined,
-            size: 45,
-            color: muted,
-          ),
+          const Icon(Icons.location_on_outlined, size: 45, color: muted),
           const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 13,
-              color: muted,
-            ),
+            style: const TextStyle(fontSize: 13, color: muted),
           ),
         ],
       ),
     );
   }
 
-  Widget _errorState(
-    String message, {
-    VoidCallback? onRetry,
-  }) {
+  Widget _errorState(String message, {VoidCallback? onRetry}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(30),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.cloud_off_outlined,
-              size: 42,
-              color: muted,
-            ),
+            const Icon(Icons.cloud_off_outlined, size: 42, color: muted),
             const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: muted,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: muted, fontSize: 13),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 14),
