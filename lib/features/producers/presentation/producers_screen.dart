@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,13 +20,11 @@ class _ProducersScreenState extends State<ProducersScreen> {
   static const Color danger = Color(0xFFE53935);
 
   final SupabaseClient _supabase = Supabase.instance.client;
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   String _statusFilter = 'all';
 
-  late Stream<List<Map<String, dynamic>>> _producers =
-      _producerStream();
+  late Stream<List<Map<String, dynamic>>> _producers = _producerStream();
 
   @override
   void dispose() {
@@ -47,21 +44,15 @@ class _ProducersScreenState extends State<ProducersScreen> {
   Future<List<Map<String, dynamic>>> _withFarmDetails(
     List<Map<String, dynamic>> sellers,
   ) async {
-    final farms = await _supabase
-        .from('producer_profiles')
-        .select();
+    final farms = await _supabase.from('producer_profiles').select();
 
     final farmBySeller = {
-      for (final farm in farms)
-        farm['user_id'].toString(): farm,
+      for (final farm in farms) farm['user_id'].toString(): farm,
     };
 
     return [
       for (final seller in sellers)
-        _producerView(
-          seller,
-          farmBySeller[seller['id'].toString()],
-        ),
+        _producerView(seller, farmBySeller[seller['id'].toString()]),
     ];
   }
 
@@ -80,8 +71,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
       'location': seller['location'],
       'farmName': farm?['farm_name'],
       'ownerName': farm?['owner_name'],
-      'dailyProductionCapacity':
-          farm?['daily_production_capacity'],
+      'dailyProductionCapacity': farm?['daily_production_capacity'],
       'farmLatitude': farm?['farm_latitude'],
       'farmLongitude': farm?['farm_longitude'],
     };
@@ -95,7 +85,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
   }
 
   String _getStatus(Map<String, dynamic> data) {
-    return _value(data['sellerStatus'], 'pending');
+    return _value(data['sellerStatus'], 'unknown').trim().toLowerCase();
   }
 
   bool _matchesSearch(Map<String, dynamic> data) {
@@ -113,8 +103,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
     ];
 
     return values.any(
-      (value) =>
-          value?.toString().toLowerCase().contains(search) ?? false,
+      (value) => value?.toString().toLowerCase().contains(search) ?? false,
     );
   }
 
@@ -125,37 +114,76 @@ class _ProducersScreenState extends State<ProducersScreen> {
   }
 
   Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
+    switch (status) {
       case 'approved':
         return success;
       case 'rejected':
         return danger;
-      default:
+      case 'pending':
         return orange;
+      case 'suspended':
+        return const Color(0xFFB7791F);
+      default:
+        return mutedBrown;
+    }
+  }
+
+  String _statusLabel(String status) {
+    switch (status) {
+      case 'incomplete':
+        return 'Incomplete';
+      case 'pending':
+        return 'Pending Review';
+      case 'approved':
+        return 'Approved';
+      case 'rejected':
+        return 'Rejected';
+      case 'suspended':
+        return 'Suspended';
+      default:
+        return 'Unknown';
+    }
+  }
+
+  IconData _statusIcon(String status) {
+    switch (status) {
+      case 'incomplete':
+        return Icons.assignment_outlined;
+      case 'pending':
+        return Icons.pending_outlined;
+      case 'approved':
+        return Icons.check_circle_outline;
+      case 'rejected':
+        return Icons.cancel_outlined;
+      case 'suspended':
+        return Icons.block;
+      default:
+        return Icons.help_outline;
     }
   }
 
   Widget _statusChip(String status) {
     final color = _statusColor(status);
-
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        status.isEmpty
-            ? 'Pending'
-            : '${status[0].toUpperCase()}${status.substring(1)}',
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_statusIcon(status), size: 15, color: color),
+          const SizedBox(width: 5),
+          Text(
+            _statusLabel(status),
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -171,26 +199,17 @@ class _ProducersScreenState extends State<ProducersScreen> {
       },
       selectedColor: peach,
       backgroundColor: Colors.white,
-      side: BorderSide(
-        color: selected ? orange : borderColor,
-      ),
+      side: BorderSide(color: selected ? orange : borderColor),
       labelStyle: TextStyle(
         color: selected ? orange : mutedBrown,
-        fontWeight:
-            selected ? FontWeight.w600 : FontWeight.normal,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
       ),
       showCheckmark: false,
     );
   }
 
-  void _showProducerDetails(
-    BuildContext context,
-    Map<String, dynamic> data,
-  ) {
-    final farmName = _value(
-      data['farmName'],
-      'Farm name not provided',
-    );
+  void _showProducerDetails(BuildContext context, Map<String, dynamic> data) {
+    final farmName = _value(data['farmName'], 'Farm name not provided');
 
     final ownerName = _value(
       data['ownerName'],
@@ -243,8 +262,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () =>
-                              Navigator.pop(dialogContext),
+                          onPressed: () => Navigator.pop(dialogContext),
                           icon: const Icon(Icons.close),
                         ),
                       ],
@@ -285,9 +303,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                     _detailRow(
                       Icons.egg_alt_outlined,
                       'Daily Production Capacity',
-                      capacity == null
-                          ? 'Not provided'
-                          : '$capacity eggs/day',
+                      capacity == null ? 'Not provided' : '$capacity eggs/day',
                     ),
                     _detailRow(
                       Icons.pin_drop_outlined,
@@ -303,8 +319,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: () =>
-                            Navigator.pop(dialogContext),
+                        onPressed: () => Navigator.pop(dialogContext),
                         child: const Text(
                           'Close',
                           style: TextStyle(color: orange),
@@ -321,11 +336,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
     );
   }
 
-  Widget _detailRow(
-    IconData icon,
-    String label,
-    String value,
-  ) {
+  Widget _detailRow(IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 17),
       child: Row(
@@ -339,10 +350,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: mutedBrown,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: mutedBrown),
                 ),
                 const SizedBox(height: 4),
                 SelectableText(
@@ -361,9 +369,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
     );
   }
 
-  Widget _producerTable(
-    List<Map<String, dynamic>> producers,
-  ) {
+  Widget _producerTable(List<Map<String, dynamic>> producers) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -375,8 +381,9 @@ class _ProducersScreenState extends State<ProducersScreen> {
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final tableWidth =
-                constraints.maxWidth < 940 ? 940.0 : constraints.maxWidth;
+            final tableWidth = constraints.maxWidth < 1100
+                ? 1100.0
+                : constraints.maxWidth;
 
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -412,7 +419,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                       label: Text('CAPACITY'),
                     ),
                     DataColumn(
-                      columnWidth: FlexColumnWidth(1.1),
+                      columnWidth: FlexColumnWidth(1.6),
                       label: Text('STATUS'),
                     ),
                     DataColumn(
@@ -537,15 +544,11 @@ class _ProducersScreenState extends State<ProducersScreen> {
       stream: _producers,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: orange),
-          );
+          return const Center(child: CircularProgressIndicator(color: orange));
         }
 
         if (snapshot.hasError) {
-          debugPrint(
-            'PRODUCERS STREAM ERROR: ${snapshot.error}',
-          );
+          debugPrint('PRODUCERS STREAM ERROR: ${snapshot.error}');
 
           return const Center(
             child: Padding(
@@ -559,8 +562,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
           );
         }
 
-        final documents =
-            snapshot.data ?? <Map<String, dynamic>>[];
+        final documents = snapshot.data ?? <Map<String, dynamic>>[];
 
         final filteredProducers = documents.where((data) {
           return _matchesSearch(data) && _matchesStatus(data);
@@ -593,11 +595,8 @@ class _ProducersScreenState extends State<ProducersScreen> {
                 ),
                 const SizedBox(height: 7),
                 const Text(
-                  'Monitor registered egg producers and their farm information.',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: mutedBrown,
-                  ),
+                  'Monitor seller applications and producer farm information.',
+                  style: TextStyle(fontSize: 14, color: mutedBrown),
                 ),
                 const SizedBox(height: 28),
 
@@ -608,9 +607,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                     decoration: BoxDecoration(
                       color: peach,
                       borderRadius: BorderRadius.circular(15),
-                      border: Border.all(
-                        color: orange.withValues(alpha: 0.20),
-                      ),
+                      border: Border.all(color: orange.withValues(alpha: 0.20)),
                     ),
                     child: Row(
                       children: [
@@ -644,41 +641,33 @@ class _ProducersScreenState extends State<ProducersScreen> {
                         controller: _searchController,
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
-                          hintText:
-                              'Search farm, producer, barangay...',
+                          hintText: 'Search farm, producer, barangay...',
                           prefixIcon: const Icon(
                             Icons.search,
                             color: mutedBrown,
                           ),
-                          suffixIcon:
-                              _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {});
-                                      },
-                                      icon: const Icon(Icons.clear),
-                                    )
-                                  : null,
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
+                                  icon: const Icon(Icons.clear),
+                                )
+                              : null,
                           filled: true,
                           fillColor: Colors.white,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: borderColor,
-                            ),
+                            borderSide: const BorderSide(color: borderColor),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: borderColor,
-                            ),
+                            borderSide: const BorderSide(color: borderColor),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: orange,
-                            ),
+                            borderSide: const BorderSide(color: orange),
                           ),
                         ),
                       ),
@@ -691,10 +680,7 @@ class _ProducersScreenState extends State<ProducersScreen> {
                           _producers = _producerStream();
                         });
                       },
-                      icon: const Icon(
-                        Icons.refresh,
-                        color: orange,
-                      ),
+                      icon: const Icon(Icons.refresh, color: orange),
                     ),
                   ],
                 ),
@@ -705,19 +691,18 @@ class _ProducersScreenState extends State<ProducersScreen> {
                   runSpacing: 8,
                   children: [
                     _filterButton('all', 'All'),
-                    _filterButton('pending', 'Pending'),
+                    _filterButton('incomplete', 'Incomplete'),
+                    _filterButton('pending', 'Pending Review'),
                     _filterButton('approved', 'Approved'),
                     _filterButton('rejected', 'Rejected'),
+                    _filterButton('suspended', 'Suspended'),
                   ],
                 ),
                 const SizedBox(height: 22),
 
                 Row(
                   children: [
-                    const Icon(
-                      Icons.agriculture_outlined,
-                      color: orange,
-                    ),
+                    const Icon(Icons.agriculture_outlined, color: orange),
                     const SizedBox(width: 9),
                     Text(
                       '${filteredProducers.length} '

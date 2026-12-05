@@ -55,7 +55,7 @@ class _UsersScreenState extends State<UsersScreen> {
       return '';
     }
 
-    return (data['seller_status'] ?? 'pending').toString().toLowerCase();
+    return (data['seller_status'] ?? 'unknown').toString().toLowerCase();
   }
 
   Color _roleColor(String role) {
@@ -75,11 +75,18 @@ class _UsersScreenState extends State<UsersScreen> {
         return Colors.green;
       case 'rejected':
         return Colors.red;
+      case 'suspended':
+        return const Color(0xFFB7791F);
       case 'pending':
         return orange;
       default:
         return muted;
     }
+  }
+
+  String _statusLabel(String status) {
+    if (status == 'pending') return 'Pending Review';
+    return status.isEmpty ? '—' : status[0].toUpperCase() + status.substring(1);
   }
 
   Widget _statusChip(String status) {
@@ -92,7 +99,7 @@ class _UsersScreenState extends State<UsersScreen> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        status.isEmpty ? '—' : status[0].toUpperCase() + status.substring(1),
+        _statusLabel(status),
         style: TextStyle(
           color: color,
           fontSize: 12,
@@ -182,74 +189,81 @@ class _UsersScreenState extends State<UsersScreen> {
   Future<void> _updateSellerStatus({
     required String userId,
     required String newStatus,
+    bool accessChange = false,
   }) async {
-    if (newStatus == 'approved' && _approvalsInProgress.contains(userId)) {
-      return;
-    }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        if (newStatus == 'approved') {
-          return _ApprovalDialog(
+    if (!_approvalsInProgress.add(userId)) return;
+    final action = accessChange
+        ? (newStatus == 'approved' ? 'Reinstate' : 'Suspend')
+        : (newStatus == 'approved' ? 'Approve' : 'Reject');
+    try {
+      String? reason;
+      if (action == 'Approve') {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => _ApprovalDialog(
             onCancel: () => Navigator.pop(dialogContext, false),
             onConfirm: () => Navigator.pop(dialogContext, true),
-          );
-        }
-
-        return AlertDialog(
-          title: const Text('Reject Seller'),
-          content: const Text('Are you sure you want to reject this seller?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Reject'),
-            ),
-          ],
+          ),
         );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    if (newStatus == 'approved' && !_approvalsInProgress.add(userId)) {
-      return;
-    }
-
-    try {
+        if (confirmed != true || !mounted) return;
+      } else {
+        var entered = '';
+        reason = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text('$action Seller'),
+              content: SizedBox(
+                width: 430,
+                child: TextField(
+                  maxLength: 500,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason (required)',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (value) => setDialogState(() => entered = value),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed:
+                      entered.trim().isEmpty || entered.trim().length > 500
+                      ? null
+                      : () => Navigator.pop(dialogContext, entered.trim()),
+                  child: Text(action),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (reason == null || !mounted) return;
+      }
       await supabase.rpc(
-        'set_seller_status',
-        params: {'p_seller_id': userId, 'p_status': newStatus},
+        accessChange ? 'manage_seller_access' : 'review_seller_application',
+        params: {
+          'p_seller_id': userId,
+          'p_status': newStatus,
+          'p_reason': reason,
+        },
       );
-
       if (!mounted) return;
-
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$action action completed successfully.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is PostgrestException ? e.message : '';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            newStatus == 'approved'
-                ? 'Seller approved successfully.'
-                : 'Seller rejected successfully.',
-          ),
-        ),
-      );
-    } catch (e) {
-      debugPrint('SELLER STATUS ERROR: $e');
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Unable to update seller status. Please check your permissions and try again.',
+            message == 'verification_document_required'
+                ? 'A valid business permit is required before approval.'
+                : 'Unable to update seller status. Refresh and check permissions.',
           ),
         ),
       );
@@ -304,7 +318,23 @@ class _UsersScreenState extends State<UsersScreen> {
                     _detailRow('Email', email),
                     _detailRow('Role', role.toUpperCase()),
                     if (role == 'seller')
-                      _detailRow('Seller Status', status.toUpperCase()),
+                      _detailRow('Seller Status', _statusLabel(status)),
+                    if (role == 'seller' &&
+                        (data['application_rejection_reason']
+                                ?.toString()
+                                .trim()
+                                .isNotEmpty ??
+                            false))
+                      _detailRow(
+                        'Application rejection reason',
+                        data['application_rejection_reason'].toString(),
+                      ),
+                    if (role == 'seller' &&
+                        data['application_submitted_at'] != null)
+                      _detailRow(
+                        'Application submitted',
+                        data['application_submitted_at'].toString(),
+                      ),
                     _detailRow('User ID', userId),
                     if (role == 'seller') ...[
                       const Divider(height: 30),
@@ -330,8 +360,7 @@ class _UsersScreenState extends State<UsersScreen> {
                             ),
                             child: const Text('Reject'),
                           ),
-                        if (role == 'seller' &&
-                            (status == 'pending' || status == 'rejected'))
+                        if (role == 'seller' && status == 'pending')
                           ElevatedButton(
                             onPressed: () {
                               Navigator.pop(dialogContext);
@@ -346,19 +375,22 @@ class _UsersScreenState extends State<UsersScreen> {
                             ),
                             child: const Text('Approve'),
                           ),
-                        if (role == 'seller' && status == 'approved')
+                        if (role == 'seller' &&
+                            (status == 'approved' || status == 'suspended'))
                           OutlinedButton(
                             onPressed: () {
                               Navigator.pop(dialogContext);
                               _updateSellerStatus(
                                 userId: userId,
-                                newStatus: 'rejected',
+                                newStatus: status == 'approved'
+                                    ? 'suspended'
+                                    : 'approved',
+                                accessChange: true,
                               );
                             },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.red,
+                            child: Text(
+                              status == 'approved' ? 'Suspend' : 'Reinstate',
                             ),
-                            child: const Text('Reject'),
                           ),
                         TextButton(
                           onPressed: () => Navigator.pop(dialogContext),
@@ -908,6 +940,8 @@ class _VerificationDocumentsSectionState
                   Text((document['file_name'] ?? 'Unnamed file').toString()),
                   const SizedBox(height: 7),
                   Text('Status: $status'),
+                  if (document['uploaded_at'] != null)
+                    Text("Uploaded: ${document['uploaded_at']}"),
                   if (reviewNote.isNotEmpty) ...[
                     const SizedBox(height: 5),
                     Text('CAVD remarks: $reviewNote'),
